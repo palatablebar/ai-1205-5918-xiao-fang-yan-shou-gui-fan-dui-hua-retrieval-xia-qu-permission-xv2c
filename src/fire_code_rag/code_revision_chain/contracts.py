@@ -8,13 +8,24 @@ from typing import Any
 
 @dataclass(frozen=True)
 class OverlapConflict:
-    """Detected overlapping effective window between two versions of the same clause code."""
+    """Detected overlapping effective window between two versions of the same clause code.
+
+    A window overlap is only a hard conflict when both versions belong to the
+    same standard-system family AND share an applicable jurisdiction. When either
+    dimension differs, the overlap is isolated (``is_conflict=False``): each
+    version stays recallable inside its own standard system / jurisdiction.
+    """
 
     clause_code: str
     clause_id_a: str
     clause_id_b: str
     interval_a: str
     interval_b: str
+    standard_family_a: str = "NATIONAL"
+    standard_family_b: str = "NATIONAL"
+    same_standard_family: bool = True
+    jurisdiction_overlap: bool = True
+    is_conflict: bool = True
     reason_code: str = "REVISION_INTERVAL_OVERLAP"
 
     def to_dict(self) -> dict[str, Any]:
@@ -24,6 +35,11 @@ class OverlapConflict:
             "clause_id_b": self.clause_id_b,
             "interval_a": self.interval_a,
             "interval_b": self.interval_b,
+            "standard_family_a": self.standard_family_a,
+            "standard_family_b": self.standard_family_b,
+            "same_standard_family": self.same_standard_family,
+            "jurisdiction_overlap": self.jurisdiction_overlap,
+            "is_conflict": self.is_conflict,
             "reason_code": self.reason_code,
         }
 
@@ -84,6 +100,7 @@ class RevisionFilterResult:
     revoked_or_expired_ids: tuple[str, ...]
     lineage: tuple[RevisionLineageNode, ...] = field(default_factory=tuple)
     overlap_conflicts: tuple[OverlapConflict, ...] = field(default_factory=tuple)
+    isolated_overlap_ids: tuple[str, ...] = field(default_factory=tuple)
     reason_code: str = "OK"
 
     def to_dict(self) -> dict[str, Any]:
@@ -93,6 +110,7 @@ class RevisionFilterResult:
             "active_clause_ids": list(self.active_clause_ids),
             "revoked_or_expired_ids": list(self.revoked_or_expired_ids),
             "overlap_conflicts": [c.to_dict() for c in self.overlap_conflicts],
+            "isolated_overlap_ids": list(self.isolated_overlap_ids),
             "lineage": [node.to_dict() for node in self.lineage],
             "reason_code": self.reason_code,
         }

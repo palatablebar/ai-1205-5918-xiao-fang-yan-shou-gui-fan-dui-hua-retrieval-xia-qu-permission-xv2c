@@ -23,6 +23,13 @@ class DistrictAclPrunerService:
         if self.store is not None:
             return self.store.load_acl_policies()
         return {
+            "policy_version": "fallback-default",
+            "jurisdiction_tree": {
+                "ZJ-ZONGDUI": {
+                    "HZ-ZHIDUI-01": ["XH-DADUI-01", "SC-DADUI-02", "BJ-DADUI-03"],
+                    "NB-ZHIDUI-02": ["YZ-DADUI-01", "BL-DADUI-02"],
+                }
+            },
             "clearance_levels": ["NONE", "PUBLIC_CODE", "LOCAL_DETAIL", "CLASSIFIED_SITE"],
             "roles": {
                 "SENIOR_INSPECTOR": {"max_clearance": "CLASSIFIED_SITE", "allow_cross_battalion": True},

@@ -21,6 +21,9 @@ class RetrievalCandidate:
     raw_logit: float
     calibrated_prob: float
     matched_terms: tuple[str, ...] = ()
+    standard_family: str = "NATIONAL"
+    brigade_scope: str = "*"
+    battalion_scope: str = "*"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -35,6 +38,9 @@ class RetrievalCandidate:
             "raw_logit": round(self.raw_logit, 6),
             "calibrated_prob": round(self.calibrated_prob, 6),
             "matched_terms": list(self.matched_terms),
+            "standard_family": self.standard_family,
+            "brigade_scope": self.brigade_scope,
+            "battalion_scope": self.battalion_scope,
         }
 
 

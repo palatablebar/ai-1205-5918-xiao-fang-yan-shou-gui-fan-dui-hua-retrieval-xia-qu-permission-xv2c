@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from .fire_wal_store import (
     REASON_ACL_DENIED,
+    REASON_ACL_TREE_MISMATCH,
     REASON_EMPTY_CORPUS,
     REASON_HASH_MISMATCH,
     REASON_OK,
@@ -27,6 +28,17 @@ from .fire_wal_store import (
     default_sample_dir,
     utc_now_iso,
 )
+from .standards import (
+    STANDARD_FAMILY_LOCAL,
+    STANDARD_FAMILY_NATIONAL,
+    WILDCARD_SCOPE,
+    classify_standard_family,
+    clause_jurisdiction_scopes,
+    describe_jurisdiction_scope,
+    jurisdiction_scopes_overlap,
+    same_standard_family,
+    scopes_overlap,
+)
 
 __all__ = [
     "REASON_OK",
@@ -38,6 +50,7 @@ __all__ = [
     "REASON_SPAN_MISMATCH",
     "REASON_REVOKED_CITED",
     "REASON_ACL_DENIED",
+    "REASON_ACL_TREE_MISMATCH",
     "FireRagError",
     "StaleRevisionError",
     "ConfigHashMismatchError",
@@ -52,4 +65,13 @@ __all__ = [
     "default_db_path",
     "default_sample_dir",
     "utc_now_iso",
+    "STANDARD_FAMILY_NATIONAL",
+    "STANDARD_FAMILY_LOCAL",
+    "WILDCARD_SCOPE",
+    "classify_standard_family",
+    "clause_jurisdiction_scopes",
+    "describe_jurisdiction_scope",
+    "jurisdiction_scopes_overlap",
+    "same_standard_family",
+    "scopes_overlap",
 ]

@@ -54,6 +54,7 @@ class AclPruneDecision:
     clearance_level: str
     brigade_scope: str
     battalion_scope: str
+    standard_family: str = "NATIONAL"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -63,6 +64,7 @@ class AclPruneDecision:
             "clearance_level": self.clearance_level,
             "brigade_scope": self.brigade_scope,
             "battalion_scope": self.battalion_scope,
+            "standard_family": self.standard_family,
         }
 
 
@@ -79,6 +81,7 @@ class AclPruneResult:
     pruned_by_jurisdiction: int = 0
     pruned_by_secrecy: int = 0
     pre_filter_enforced: bool = True
+    jurisdiction_tree_validated: bool = True
     reason_code: str = "OK"
 
     def to_dict(self) -> dict[str, Any]:
@@ -91,6 +94,7 @@ class AclPruneResult:
             "pruned_by_jurisdiction": self.pruned_by_jurisdiction,
             "pruned_by_secrecy": self.pruned_by_secrecy,
             "pre_filter_enforced": self.pre_filter_enforced,
+            "jurisdiction_tree_validated": self.jurisdiction_tree_validated,
             "reason_code": self.reason_code,
             "decisions": [d.to_dict() for d in self.decisions],
         }

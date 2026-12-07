@@ -17,6 +17,7 @@ from .code_revision_chain import CodeRevisionChainService, RevisionFilterRequest
 from .core import FireRagError, FireWalStore, utc_now_iso
 from .district_acl_pruner import AclPruneRequest, DistrictAclPrunerService, InspectorPrincipal
 from .fire_corpus_version_db import (
+    AclPolicyUpdateRequest,
     FireCorpusVersionDbService,
     ReviseClauseRequest,
     RevokeClauseRequest,
@@ -35,6 +36,7 @@ class FireRagRouter:
         {"method": "POST", "path": "/api/v1/fire-rag/ask", "description": "Run multi-turn fire-code RAG with ACL pre-pruning"},
         {"method": "POST", "path": "/api/v1/fire-rag/corpus/revise", "description": "Revise or revoke clause with optimistic lock"},
         {"method": "POST", "path": "/api/v1/fire-rag/corpus/rollback", "description": "Rollback corpus to prior snapshot revision"},
+        {"method": "POST", "path": "/api/v1/fire-rag/acl/policy-update", "description": "Update jurisdiction/clearance ACL policies and invalidate old permission judgments"},
         {"method": "GET", "path": "/api/v1/fire-rag/transcripts/recent", "description": "Fetch recent traceable verification transcripts"},
     )
 
@@ -203,6 +205,23 @@ class FireRagRouter:
                         target_revision=int(body["target_revision"]),
                         actor=str(body.get("actor") or "api-supervisor"),
                         reason=str(body.get("reason") or "API版本回退"),
+                    )
+                )
+                return 200, mutation.to_dict()
+
+            if method == "POST" and route_path == "/api/v1/fire-rag/acl/policy-update":
+                new_policies = body.get("acl_policies")
+                if not isinstance(new_policies, dict):
+                    return 400, {
+                        "error": "acl_policies object is required",
+                        "reason_code": "INVALID_REQUEST",
+                    }
+                mutation = self.version_db.update_acl_policies(
+                    AclPolicyUpdateRequest(
+                        expected_revision=int(body["expected_revision"]),
+                        new_policies=new_policies,
+                        actor=str(body.get("actor") or "api-supervisor"),
+                        reason=str(body.get("reason") or "API辖区权限规则更新"),
                     )
                 )
                 return 200, mutation.to_dict()

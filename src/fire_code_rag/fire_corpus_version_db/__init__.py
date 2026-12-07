@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .contracts import (
+    AclPolicyUpdateRequest,
     CorpusMutationResult,
     ReviseClauseRequest,
     RevokeClauseRequest,
@@ -14,6 +15,7 @@ __all__ = [
     "ReviseClauseRequest",
     "RevokeClauseRequest",
     "RollbackVersionRequest",
+    "AclPolicyUpdateRequest",
     "CorpusMutationResult",
     "FireCorpusVersionDbService",
 ]

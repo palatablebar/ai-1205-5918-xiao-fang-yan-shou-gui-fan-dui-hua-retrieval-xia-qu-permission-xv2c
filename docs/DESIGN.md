@@ -43,6 +43,10 @@
 - 零引用废止条文不变量：`citation_grounding_check` 对每条核查依据逐句核对 `clause_id` 状态与 `[span_char_start, span_char_end)` / `[span_byte_start, span_byte_end)` 原串匹配，`revoked_citation_count` 恒为 `0`。
 - 数值精度不变量：max-shift Softmax 对 `[-500, 500]` 极端输入相对 50 位 `Decimal` 参考实现最大绝对误差 `< 1e-6`。
 - 版本广播一致性：`fire_corpus_version_db` 每次提交更新后同步广播 `config_hash` 至 `district_acl_pruner`、`code_revision_chain` 与 `fire_rag_transcript`。
+- 辖区树相属不变量：问询进入召回前必须在生效 `jurisdiction_tree` 上确认大队隶属于其支队；不相属或支队未登记即以 `ACL_JURISDICTION_DENIED`（403）硬拦截，`allow_cross_battalion` 等角色授权不得绕过树校验。
+- 权限判定随规则版本失效不变量：ACL 策略更新与回滚均在乐观锁事务内重算 `config_hash` 并广播，绑定旧 hash 的权限判定一律以 `STALE_CONFIG_HASH_MISMATCH`（409）拒绝，杜绝陈旧辖区规则复用。
+- 同号重叠隔离不变量：同条款号生效窗口重叠仅在同标准体系且辖区相交时构成硬冲突；跨体系或辖区不相交时按隔离维度放行，未冲突条文保持可召回。
+- 主引文不变量：核查依据单存在国标候选时主引文必为国标且排首位，地标同号条文仅作本地验收例外补充，并在核查单中分别载明国标与地标的管辖范围。
 
 ## 5. 运行边界与非目标范围
 

@@ -57,10 +57,16 @@ docker compose up --build
 主要接口：
 - `GET /healthz`：健康检查与当前激活 `revision` / `config_hash`
 - `GET /routes`：路由清单
-- `POST /api/v1/fire-rag/ask`：多轮消防规范检索与核查依据单生成
+- `POST /api/v1/fire-rag/ask`：多轮消防规范检索与核查依据单生成（召回前按生效辖区树校验支队/大队相属，不相属返回 403）
 - `POST /api/v1/fire-rag/corpus/revise`：乐观锁条文修订/废止并广播 `config_hash`
-- `POST /api/v1/fire-rag/corpus/rollback`：乐观锁回退至历史版本快照
+- `POST /api/v1/fire-rag/corpus/rollback`：乐观锁回退至历史版本快照（含 ACL 辖区策略）
+- `POST /api/v1/fire-rag/acl/policy-update`：乐观锁替换辖区树/密级 ACL 策略，重算并广播 `config_hash`，使旧权限判定失效
 - `GET /api/v1/fire-rag/transcripts/recent`：查询最近核查依据单审计台账
+
+### 国标/地标双引文与同号冲突隔离
+
+- 国标（`GB*`）恒为主引文（`PRIMARY`）排首位，作为统一审查基线；并行适用的地标/辖区细则标注 `LOCAL_SUPPLEMENT`（本地验收例外），核查单分别写明二者管辖范围。
+- 同条款号生效期重叠时，仅当同标准体系且适用辖区相交才判 `REVISION_INTERVAL_OVERLAP` 硬冲突；跨国标/地标体系或辖区不相交的重叠按维度隔离，未冲突条文仍可召回（见 `OverlapConflict.is_conflict` 与 `RevisionFilterResult.isolated_overlap_ids`）。
 
 ## 详细设计文档
 

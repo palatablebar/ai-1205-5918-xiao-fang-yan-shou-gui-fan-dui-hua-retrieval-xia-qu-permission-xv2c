@@ -8,6 +8,7 @@ import re
 from collections import Counter
 from typing import Any
 
+from ..core.standards import classify_standard_family
 from .contracts import CalibrationReport, RetrievalCandidate, RetrievalEvalMetrics
 
 TOKEN_RE = re.compile(r"[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*|[\u4e00-\u9fff]")
@@ -284,6 +285,9 @@ def score_authorized_clauses(
                 raw_logit=raw_logit,
                 calibrated_prob=prob,
                 matched_terms=matched_terms,
+                standard_family=classify_standard_family(clause.get("standard_code", "")),
+                brigade_scope=str(clause.get("brigade_scope", "*")),
+                battalion_scope=str(clause.get("battalion_scope", "*")),
             )
         )
 

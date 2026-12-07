@@ -67,6 +67,24 @@ class RollbackVersionRequest:
 
 
 @dataclass(frozen=True)
+class AclPolicyUpdateRequest:
+    """Optimistic-locked request to replace the active jurisdiction/clearance ACL policies."""
+
+    expected_revision: int
+    new_policies: dict[str, Any]
+    actor: str = "system-supervisor"
+    reason: str = "辖区权限规则更新"
+
+    def validate(self) -> None:
+        if self.expected_revision < 0:
+            raise ValueError("expected_revision must be non-negative")
+        if not isinstance(self.new_policies, dict) or not self.new_policies:
+            raise ValueError("new_policies must be a non-empty policy object")
+        if "roles" not in self.new_policies:
+            raise ValueError("new_policies must define roles")
+
+
+@dataclass(frozen=True)
 class CorpusMutationResult:
     """Result of an atomic corpus revision, revocation, or rollback with broadcast stats."""
 

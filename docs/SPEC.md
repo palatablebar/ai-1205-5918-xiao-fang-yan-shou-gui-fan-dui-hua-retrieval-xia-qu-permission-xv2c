@@ -36,8 +36,17 @@
 | `OK` | 200 | 检索、核查与台账记录正常完成 |
 | `EMPTY_AUTHORIZED_CORPUS` | 200 | 前置 ACL 或生效窗口裁剪后无可用在效条文 |
 | `OOD_OUT_OF_DOMAIN` | 200 | 提问超出消防验收规范范围触发自由能拒识 |
-| `STALE_REVISION_CONFLICT` | 409 | 修订/废止/回退提交的 `expected_revision` 落后于库内版本 |
-| `STALE_CONFIG_HASH_MISMATCH` | 409 | 调用方或中间阶段持有的 `config_hash` 与当前激活版本不一致 |
-| `REVISION_INTERVAL_OVERLAP` | 409 | 同条款号版本存在生效区间 `[eff_from, eff_to)` 重叠 |
+| `STALE_REVISION_CONFLICT` | 409 | 修订/废止/回退/ACL 策略更新提交的 `expected_revision` 落后于库内版本 |
+| `STALE_CONFIG_HASH_MISMATCH` | 409 | 调用方或中间阶段持有的 `config_hash` 与当前激活版本不一致（辖区规则更新/回滚后旧权限判定即以此码失效） |
+| `REVISION_INTERVAL_OVERLAP` | 409 | 同条款号、同标准体系且适用辖区相交的版本存在生效区间 `[eff_from, eff_to)` 重叠 |
+| `ACL_JURISDICTION_DENIED` | 403 | 密级不足、角色未知，或支队/大队在生效辖区树上不相属（越权问询在召回前硬拦截） |
 | `GROUNDING_REVOKED_CLAUSE_CITED` | 200 | 核查单引用了已废止或已替代条文 |
 | `GROUNDING_SPAN_MISMATCH` | 200 | 核查单引文片段或字节偏移与原文不一致 |
+
+## 5. 标准体系、辖区树与同号冲突隔离规则
+
+- **标准体系分类**：标准编号去空格大写后以 `GB` 开头者归入国标体系（`NATIONAL`），其余（地方 `DB`、省/支队细则如 `HZ-XF-2025`、`ZJ-SEC-2025`）归入地标体系（`LOCAL`），由 `core/standards.py` 统一判定。
+- **主引文排序**：同一核查依据单中国标条文恒为主引文（`citation_role=PRIMARY`）排首位，作为统一审查基线；同号并行适用的地标条文标注 `LOCAL_SUPPLEMENT`（本地验收例外/补充），核查单分别写明国标与地标各自管辖范围。无国标候选时，首位地标条文作为主引文。
+- **辖区树相属校验**：`district_acl_pruner` 在召回前依据生效 `jurisdiction_tree` 校验 `principal` 的大队必须挂在其支队节点下；不相属（含未登记支队）直接抛 `ACL_JURISDICTION_DENIED`（403），角色的跨大队授权不得绕过该校验。
+- **辖区规则版本失效**：ACL 策略通过 `POST /api/v1/fire-rag/acl/policy-update` 在 `BEGIN IMMEDIATE` 事务内替换并重算 `config_hash`，向三模块广播失效；策略同时持久化于 `acl_policy_state` 表，`ROLLBACK` 时随快照一并恢复。旧 `config_hash` 的权限判定在后续请求中以 409 拒绝，不得复用。
+- **同号重叠隔离**：`detect_overlap_conflicts` 仅在同条款号、**同标准体系**且**适用辖区相交**（支队、大队两维度均相交，`*` 为全域）时判定硬冲突并隔离双方；跨体系或辖区不相交的重叠标记 `is_conflict=False`，记入 `isolated_overlap_ids` 但条文仍可在各自体系/辖区内召回。

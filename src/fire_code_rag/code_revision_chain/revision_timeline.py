@@ -6,7 +6,12 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from typing import Any
 
-from ..core import ConfigHashMismatchError, OverlapRevisionError
+from ..core import (
+    ConfigHashMismatchError,
+    OverlapRevisionError,
+    classify_standard_family,
+    jurisdiction_scopes_overlap,
+)
 from .contracts import OverlapConflict, RevisionFilterResult, RevisionLineageNode
 
 
@@ -62,7 +67,15 @@ def intervals_overlap(
 
 
 def detect_overlap_conflicts(clauses: tuple[dict[str, Any], ...] | list[dict[str, Any]]) -> list[OverlapConflict]:
-    """Detect overlapping effective windows among versions sharing the same clause_code."""
+    """Detect overlapping effective windows among versions sharing the same clause_code.
+
+    Overlaps are partitioned by standard-system family (national GB vs local) and
+    applicable jurisdiction. Two same-code versions only constitute a hard
+    conflict when they belong to the same standard family AND their jurisdiction
+    scopes intersect. Otherwise the overlap is reported but flagged
+    ``is_conflict=False`` so each version remains recallable in its own system /
+    jurisdiction instead of being mutually isolated.
+    """
     by_code: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for clause in clauses:
         if clause.get("status") == "REVOKED":
@@ -76,16 +89,27 @@ def detect_overlap_conflicts(clauses: tuple[dict[str, Any], ...] | list[dict[str
             for jdx in range(idx + 1, len(ordered)):
                 va = ordered[idx]
                 vb = ordered[jdx]
-                if intervals_overlap(va["eff_from"], va.get("eff_to"), vb["eff_from"], vb.get("eff_to")):
-                    conflicts.append(
-                        OverlapConflict(
-                            clause_code=code,
-                            clause_id_a=va["clause_id"],
-                            clause_id_b=vb["clause_id"],
-                            interval_a=f"[{va['eff_from']}, {va.get('eff_to') or 'inf'})",
-                            interval_b=f"[{vb['eff_from']}, {vb.get('eff_to') or 'inf'})",
-                        )
+                if not intervals_overlap(va["eff_from"], va.get("eff_to"), vb["eff_from"], vb.get("eff_to")):
+                    continue
+                family_a = classify_standard_family(va.get("standard_code", ""))
+                family_b = classify_standard_family(vb.get("standard_code", ""))
+                same_family = family_a == family_b
+                juris_overlap = jurisdiction_scopes_overlap(va, vb)
+                is_hard_conflict = same_family and juris_overlap
+                conflicts.append(
+                    OverlapConflict(
+                        clause_code=code,
+                        clause_id_a=va["clause_id"],
+                        clause_id_b=vb["clause_id"],
+                        interval_a=f"[{va['eff_from']}, {va.get('eff_to') or 'inf'})",
+                        interval_b=f"[{vb['eff_from']}, {vb.get('eff_to') or 'inf'})",
+                        standard_family_a=family_a,
+                        standard_family_b=family_b,
+                        same_standard_family=same_family,
+                        jurisdiction_overlap=juris_overlap,
+                        is_conflict=is_hard_conflict,
                     )
+                )
     return conflicts
 
 
@@ -123,15 +147,28 @@ def resolve_active_revisions(
         raise ConfigHashMismatchError(expected_config_hash, active_config_hash)
 
     conflicts = detect_overlap_conflicts(clauses)
-    if strict_overlap and conflicts:
-        first = conflicts[0]
+    hard_conflicts = [c for c in conflicts if c.is_conflict]
+    if strict_overlap and hard_conflicts:
+        first = hard_conflicts[0]
         raise OverlapRevisionError(
             f"Overlapping effective intervals for clause_code {first.clause_code}: "
             f"{first.clause_id_a} {first.interval_a} vs {first.clause_id_b} {first.interval_b}"
         )
 
     allowed_set = set(allowed_clause_ids) if allowed_clause_ids is not None else None
-    conflicted_ids = {c.clause_id_a for c in conflicts} | {c.clause_id_b for c in conflicts}
+    # Only same-family + same-jurisdiction overlaps isolate clauses; overlaps
+    # isolated across standard systems or disjoint jurisdictions stay recallable.
+    conflicted_ids = {c.clause_id_a for c in hard_conflicts} | {c.clause_id_b for c in hard_conflicts}
+    isolated_overlap_ids = tuple(
+        sorted(
+            {
+                cid
+                for conflict in conflicts
+                if not conflict.is_conflict
+                for cid in (conflict.clause_id_a, conflict.clause_id_b)
+            }
+        )
+    )
     active_rows: list[dict[str, Any]] = []
     active_ids: list[str] = []
     excluded_ids: list[str] = []
@@ -186,5 +223,6 @@ def resolve_active_revisions(
         revoked_or_expired_ids=tuple(excluded_ids),
         lineage=tuple(lineage),
         overlap_conflicts=tuple(conflicts),
-        reason_code="REVISION_INTERVAL_OVERLAP" if conflicts else "OK",
+        isolated_overlap_ids=isolated_overlap_ids,
+        reason_code="REVISION_INTERVAL_OVERLAP" if hard_conflicts else "OK",
     )

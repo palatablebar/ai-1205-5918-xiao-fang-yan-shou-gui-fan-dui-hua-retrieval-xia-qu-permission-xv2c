@@ -222,6 +222,9 @@ def apply_rollback_tx(store: FireWalStore, request: RollbackVersionRequest) -> t
 
         restored_clauses = json.loads(snap["clauses_json"])
         restored_policies = json.loads(snap["acl_policies_json"])
+        # Keep the live ACL policy state aligned with the rolled-back snapshot so
+        # jurisdiction-tree judgments revert with the corpus rather than going stale.
+        store.save_acl_policies_in_tx(conn, restored_policies)
         to_rev, new_hash = _persist_revision_inside_tx(
             store=store,
             conn=conn,
@@ -230,6 +233,43 @@ def apply_rollback_tx(store: FireWalStore, request: RollbackVersionRequest) -> t
             from_rev=current_rev,
             action="ROLLBACK",
             target_clause_id=f"rev:{request.target_revision}",
+            actor=request.actor,
+            reason=request.reason,
+        )
+        return current_rev, to_rev, prev_hash, new_hash
+
+
+def apply_acl_policy_update_tx(
+    store: FireWalStore,
+    request: Any,
+) -> tuple[int, int, str, str]:
+    """Replace active ACL jurisdiction/clearance policies inside WAL BEGIN IMMEDIATE.
+
+    Recomputes config_hash over the unchanged clauses plus the new policies and
+    broadcasts a new revision, so every cached permission judgment bound to the
+    previous config_hash is invalidated and must be re-evaluated.
+    """
+    with store.begin_immediate() as conn:
+        meta = conn.execute("SELECT revision, config_hash FROM corpus_meta WHERE id = 1").fetchone()
+        if meta is None:
+            raise FireRagError("Corpus database is not initialized", reason_code="UNINITIALIZED_DB", status_code=400)
+        current_rev = int(meta["revision"])
+        prev_hash = str(meta["config_hash"])
+        if request.expected_revision != current_rev:
+            raise StaleRevisionError(request.expected_revision, current_rev)
+
+        clauses = _load_clauses_inside_tx(conn)
+        new_policies = request.new_policies
+        store.save_acl_policies_in_tx(conn, new_policies)
+
+        to_rev, new_hash = _persist_revision_inside_tx(
+            store=store,
+            conn=conn,
+            clauses=clauses,
+            acl_policies=new_policies,
+            from_rev=current_rev,
+            action="ACL_POLICY_UPDATE",
+            target_clause_id="acl-policy-state",
             actor=request.actor,
             reason=request.reason,
         )

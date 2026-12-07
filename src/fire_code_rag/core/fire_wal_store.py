@@ -21,6 +21,7 @@ REASON_OOD_REJECTED = "OOD_OUT_OF_DOMAIN"
 REASON_SPAN_MISMATCH = "GROUNDING_SPAN_MISMATCH"
 REASON_REVOKED_CITED = "GROUNDING_REVOKED_CLAUSE_CITED"
 REASON_ACL_DENIED = "ACL_JURISDICTION_DENIED"
+REASON_ACL_TREE_MISMATCH = "ACL_JURISDICTION_TREE_MISMATCH"
 
 
 class FireRagError(Exception):
@@ -264,6 +265,11 @@ class FireWalStore:
                     payload_json TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS acl_policy_state (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    policy_json TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
                 """
             )
         finally:
@@ -276,10 +282,35 @@ class FireWalStore:
             return json.load(handle)
 
     def load_acl_policies(self) -> dict[str, Any]:
-        """Read brigade/battalion hierarchy and clearance policy JSON."""
+        """Read active brigade/battalion hierarchy and clearance policy.
+
+        Prefers the DB-persisted policy state (updated via policy revisions and
+        restored by rollback snapshots); falls back to the on-disk JSON config
+        before any policy revision has been persisted.
+        """
+        conn = self.connect()
+        try:
+            row = conn.execute("SELECT policy_json FROM acl_policy_state WHERE id = 1").fetchone()
+            if row is not None:
+                return json.loads(row["policy_json"])
+        finally:
+            conn.close()
+
         path = self.config_dir / "fire_acl_policies.json"
         with path.open("r", encoding="utf-8") as handle:
             return json.load(handle)
+
+    def save_acl_policies_in_tx(self, conn: sqlite3.Connection, policies: dict[str, Any]) -> None:
+        """Persist the active ACL policy inside an already-open WAL transaction."""
+        now = utc_now_iso()
+        conn.execute(
+            """
+            INSERT INTO acl_policy_state (id, policy_json, updated_at)
+            VALUES (1, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET policy_json = excluded.policy_json, updated_at = excluded.updated_at
+            """,
+            (json.dumps(policies, ensure_ascii=False), now),
+        )
 
     def is_initialized(self) -> bool:
         """Check whether corpus_meta has been seeded."""

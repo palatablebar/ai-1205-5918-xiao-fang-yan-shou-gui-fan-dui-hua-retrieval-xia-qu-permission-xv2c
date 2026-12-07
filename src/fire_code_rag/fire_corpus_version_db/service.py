@@ -7,12 +7,18 @@ from ..core import FireWalStore
 from ..district_acl_pruner.service import DistrictAclPrunerService
 from ..fire_rag_transcript.service import FireRagTranscriptService
 from .contracts import (
+    AclPolicyUpdateRequest,
     CorpusMutationResult,
     ReviseClauseRequest,
     RevokeClauseRequest,
     RollbackVersionRequest,
 )
-from .corpus_wal_db import apply_revise_tx, apply_revoke_tx, apply_rollback_tx
+from .corpus_wal_db import (
+    apply_acl_policy_update_tx,
+    apply_revise_tx,
+    apply_revoke_tx,
+    apply_rollback_tx,
+)
 
 
 class FireCorpusVersionDbService:
@@ -92,6 +98,30 @@ class FireCorpusVersionDbService:
             previous_config_hash=prev_hash,
             new_config_hash=new_hash,
             affected_clause_id=f"rev:{request.target_revision}",
+            notified_modules=notified,
+            reason_code="OK",
+        )
+
+    def update_acl_policies(self, request: AclPolicyUpdateRequest) -> CorpusMutationResult:
+        """Replace jurisdiction/clearance ACL policies with optimistic locking and broadcast.
+
+        The new config_hash invalidates the ACL, timeline, and transcript caches so
+        any permission decision derived from the previous jurisdiction rules can no
+        longer be reused (stale config_hash is rejected on the next inquiry).
+        """
+        request.validate()
+        from_rev, to_rev, prev_hash, new_hash = apply_acl_policy_update_tx(
+            store=self.store,
+            request=request,
+        )
+        notified = self._broadcast_config_hash(to_rev, new_hash)
+        return CorpusMutationResult(
+            action="ACL_POLICY_UPDATE",
+            from_revision=from_rev,
+            to_revision=to_rev,
+            previous_config_hash=prev_hash,
+            new_config_hash=new_hash,
+            affected_clause_id="acl-policy-state",
             notified_modules=notified,
             reason_code="OK",
         )

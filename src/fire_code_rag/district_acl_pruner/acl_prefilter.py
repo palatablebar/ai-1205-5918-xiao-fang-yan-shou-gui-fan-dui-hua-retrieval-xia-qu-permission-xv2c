@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..core import AclViolationError, ConfigHashMismatchError
+from ..core import (
+    AclViolationError,
+    ConfigHashMismatchError,
+    classify_standard_family,
+)
 from .contracts import AclPruneDecision, AclPruneResult, InspectorPrincipal
 
 
@@ -14,6 +18,46 @@ def clearance_rank(level: str, policies: dict[str, Any]) -> int:
     if level not in levels:
         raise AclViolationError(f"Unknown clearance level: {level}")
     return levels.index(level)
+
+
+def build_jurisdiction_index(policies: dict[str, Any]) -> dict[str, set[str]]:
+    """Flatten the policy jurisdiction tree into brigade -> {battalion units}."""
+    index: dict[str, set[str]] = {}
+    tree = policies.get("jurisdiction_tree", {}) or {}
+    for province in tree.values():
+        for brigade_id, battalions in province.items():
+            index[brigade_id] = set(battalions)
+    return index
+
+
+def validate_principal_jurisdiction(
+    principal: InspectorPrincipal,
+    policies: dict[str, Any],
+) -> bool:
+    """Validate that the principal's battalion belongs to its brigade on the active tree.
+
+    Returns True when the principal is a coherent node of the active jurisdiction
+    tree. Returns False when no usable tree is configured (caller keeps legacy
+    flat-scope behavior). Raises AclViolationError when a tree is present but the
+    brigade/battalion pair is not affiliated, so an over-privileged inquiry is
+    blocked before any clause enters retrieval scoring.
+    """
+    tree = policies.get("jurisdiction_tree")
+    if not tree:
+        return False
+
+    index = build_jurisdiction_index(policies)
+    brigades = set(index)
+    if principal.brigade_id not in brigades:
+        raise AclViolationError(
+            f"Brigade {principal.brigade_id} is not registered on the active jurisdiction tree"
+        )
+    if principal.battalion_id not in index[principal.brigade_id]:
+        raise AclViolationError(
+            f"Battalion {principal.battalion_id} is not affiliated with brigade "
+            f"{principal.brigade_id} on the active jurisdiction tree; cross-tree inquiry blocked",
+        )
+    return True
 
 
 def evaluate_clause_acl(
@@ -34,44 +78,41 @@ def evaluate_clause_acl(
     clause_clearance = clause.get("clearance_level", "PUBLIC_CODE")
     brigade_scope = clause.get("brigade_scope", "*")
     battalion_scope = clause.get("battalion_scope", "*")
+    standard_family = classify_standard_family(clause.get("standard_code", ""))
+
+    base_decision = dict(
+        clause_id=clause_id,
+        clearance_level=clause_clearance,
+        brigade_scope=brigade_scope,
+        battalion_scope=battalion_scope,
+        standard_family=standard_family,
+    )
 
     if clearance_rank(clause_clearance, policies) > clearance_rank(max_clearance, policies):
         return AclPruneDecision(
-            clause_id=clause_id,
             allowed=False,
             reason_code="PRUNED_CLEARANCE_INSUFFICIENT",
-            clearance_level=clause_clearance,
-            brigade_scope=brigade_scope,
-            battalion_scope=battalion_scope,
+            **base_decision,
         )
 
     if brigade_scope != "*" and brigade_scope != principal.brigade_id:
         return AclPruneDecision(
-            clause_id=clause_id,
             allowed=False,
             reason_code="PRUNED_BRIGADE_MISMATCH",
-            clearance_level=clause_clearance,
-            brigade_scope=brigade_scope,
-            battalion_scope=battalion_scope,
+            **base_decision,
         )
 
     if battalion_scope != "*" and battalion_scope != principal.battalion_id and not allow_cross_battalion:
         return AclPruneDecision(
-            clause_id=clause_id,
             allowed=False,
             reason_code="PRUNED_BATTALION_MISMATCH",
-            clearance_level=clause_clearance,
-            brigade_scope=brigade_scope,
-            battalion_scope=battalion_scope,
+            **base_decision,
         )
 
     return AclPruneDecision(
-        clause_id=clause_id,
         allowed=True,
         reason_code="PERMITTED",
-        clearance_level=clause_clearance,
-        brigade_scope=brigade_scope,
-        battalion_scope=battalion_scope,
+        **base_decision,
     )
 
 
@@ -107,6 +148,9 @@ def run_pre_retrieval_prune(
     if expected_config_hash and active_config_hash and expected_config_hash != active_config_hash:
         raise ConfigHashMismatchError(expected_config_hash, active_config_hash)
 
+    # Hard block: brigade/battalion must be affiliated on the ACTIVE jurisdiction tree.
+    tree_validated = validate_principal_jurisdiction(principal, policies)
+
     authorized_ids: list[str] = []
     authorized_rows: list[dict[str, Any]] = []
     decisions: list[AclPruneDecision] = []
@@ -134,5 +178,6 @@ def run_pre_retrieval_prune(
         pruned_by_jurisdiction=pruned_jurisdiction,
         pruned_by_secrecy=pruned_secrecy,
         pre_filter_enforced=True,
+        jurisdiction_tree_validated=tree_validated,
         reason_code="OK" if authorized_ids else "EMPTY_AUTHORIZED_CORPUS",
     )

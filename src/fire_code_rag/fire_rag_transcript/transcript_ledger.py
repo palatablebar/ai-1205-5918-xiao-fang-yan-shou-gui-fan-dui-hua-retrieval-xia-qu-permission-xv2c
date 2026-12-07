@@ -57,8 +57,16 @@ def assemble_transcript_record(request: TranscriptAssembleRequest) -> Transcript
         )
     else:
         status_code = request.grounding_result.reason_code
+        if request.grounding_result.primary_citation_id:
+            memo_lines.append(
+                f"[主引文] 本核查单以 {request.grounding_result.primary_citation_id} 为主引文（国标优先，统一审查基线）。"
+            )
         for sent in request.grounding_result.memo_sentences:
             memo_lines.append(sent.statement_text)
+        if request.grounding_result.national_governance_note:
+            memo_lines.append(f"[适用分工·国标] {request.grounding_result.national_governance_note}")
+        if request.grounding_result.local_governance_note:
+            memo_lines.append(f"[适用分工·地标] {request.grounding_result.local_governance_note}")
 
     payload: dict[str, Any] = {
         "transcript_id": request.transcript_id,
@@ -93,6 +101,8 @@ def assemble_transcript_record(request: TranscriptAssembleRequest) -> Transcript
         grounded_pass=request.grounding_result.grounded_pass,
         verification_memo=tuple(memo_lines),
         payload=payload,
+        primary_citation_id=request.grounding_result.primary_citation_id,
+        dual_standard_applied=request.grounding_result.dual_standard_applied,
     )
 
 

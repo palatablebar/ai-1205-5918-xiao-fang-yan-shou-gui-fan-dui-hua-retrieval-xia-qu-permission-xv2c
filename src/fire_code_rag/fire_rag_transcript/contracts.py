@@ -55,6 +55,8 @@ class TranscriptRecord:
     grounded_pass: bool
     verification_memo: tuple[str, ...]
     payload: dict[str, Any]
+    primary_citation_id: str = ""
+    dual_standard_applied: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -74,6 +76,8 @@ class TranscriptRecord:
             "revoked_citation_count": self.revoked_citation_count,
             "ood_rejected": self.ood_rejected,
             "grounded_pass": self.grounded_pass,
+            "primary_citation_id": self.primary_citation_id,
+            "dual_standard_applied": self.dual_standard_applied,
             "verification_memo": list(self.verification_memo),
             "payload": self.payload,
         }

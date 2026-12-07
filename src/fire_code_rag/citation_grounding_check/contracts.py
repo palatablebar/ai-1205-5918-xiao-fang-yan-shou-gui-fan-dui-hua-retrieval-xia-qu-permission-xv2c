@@ -18,6 +18,11 @@ class MemoSentence:
     span_char_end: int
     span_byte_start: int
     span_byte_end: int
+    standard_code: str = ""
+    clause_code: str = ""
+    standard_family: str = "NATIONAL"
+    citation_role: str = "PRIMARY"
+    jurisdiction_note: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -29,6 +34,11 @@ class MemoSentence:
             "span_char_end": self.span_char_end,
             "span_byte_start": self.span_byte_start,
             "span_byte_end": self.span_byte_end,
+            "standard_code": self.standard_code,
+            "clause_code": self.clause_code,
+            "standard_family": self.standard_family,
+            "citation_role": self.citation_role,
+            "jurisdiction_note": self.jurisdiction_note,
         }
 
 
@@ -77,6 +87,10 @@ class GroundingAuditResult:
     revoked_citation_count: int
     memo_sentences: tuple[MemoSentence, ...] = field(default_factory=tuple)
     details: tuple[SentenceAuditDetail, ...] = field(default_factory=tuple)
+    primary_citation_id: str = ""
+    dual_standard_applied: bool = False
+    national_governance_note: str = ""
+    local_governance_note: str = ""
     reason_code: str = "OK"
 
     def to_dict(self) -> dict[str, Any]:
@@ -87,6 +101,10 @@ class GroundingAuditResult:
             "grounded_count": self.grounded_count,
             "ungrounded_count": self.ungrounded_count,
             "revoked_citation_count": self.revoked_citation_count,
+            "primary_citation_id": self.primary_citation_id,
+            "dual_standard_applied": self.dual_standard_applied,
+            "national_governance_note": self.national_governance_note,
+            "local_governance_note": self.local_governance_note,
             "reason_code": self.reason_code,
             "memo_sentences": [s.to_dict() for s in self.memo_sentences],
             "details": [d.to_dict() for d in self.details],

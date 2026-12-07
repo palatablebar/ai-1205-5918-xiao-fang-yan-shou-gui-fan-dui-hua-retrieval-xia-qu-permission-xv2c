@@ -31,8 +31,23 @@
 
 - `corpus_meta`：单行激活表（`id=1`），保存当前 `revision`、`config_hash`（24 位 SHA-256 前缀）、`updated_at`、`note`。
 - `corpus_snapshots`：按 `revision` 保存完整条文与 ACL 策略快照，支持任意历史版本回退。
-- `version_events`：记录每次 `SEED`、`REVISE`、`REVOKE`、`ROLLBACK` 的前后版本号、`config_hash` 与操作原因。
+- `acl_policy_state`：单行激活表（`id=1`），保存当前生效辖区树/密级策略 JSON；经 `acl/policy-update` 替换并在 `ROLLBACK` 时随快照恢复。未写入前回退读取 `configs/fire_acl_policies.json`。
+- `version_events`：记录每次 `SEED`、`REVISE`、`REVOKE`、`ROLLBACK`、`ACL_POLICY_UPDATE` 的前后版本号、`config_hash` 与操作原因。
 - `transcript_ledger`：保存每次问询的完整多阶段审计 JSON 载荷，支持原子文件导出。
+
+### 1.4 标准体系与引文治理字段
+
+| 字段名 | 所属对象 | 取值/说明 |
+|---|---|---|
+| `standard_family` | `RetrievalCandidate` / `AclPruneDecision` / `MemoSentence` | `NATIONAL`（GB 国标）或 `LOCAL`（地标/辖区细则），由标准编号前缀统一判定 |
+| `citation_role` | `MemoSentence` | `PRIMARY`（主引文，国标优先排首位）/ `LOCAL_SUPPLEMENT`（地标本地验收例外补充）/ `NATIONAL_SUPPORTING`（国标配套条文） |
+| `jurisdiction_note` | `MemoSentence` | 该引文适用辖区的可读描述（`支队/大队`，`*` 渲染为全域） |
+| `primary_citation_id` | `GroundingAuditResult` / `TranscriptRecord` | 核查单主引文 `clause_id` |
+| `dual_standard_applied` | `GroundingAuditResult` / `TranscriptRecord` | 本单是否同时引用国标与地标 |
+| `national_governance_note` / `local_governance_note` | `GroundingAuditResult` | 分别说明国标统一审查基线与地标本地验收例外的管辖范围 |
+| `jurisdiction_tree_validated` | `AclPruneResult` | 本次裁剪是否在生效辖区树上完成支队/大队相属校验 |
+| `is_conflict` / `same_standard_family` / `jurisdiction_overlap` | `OverlapConflict` | 同号重叠是否硬冲突、是否同标准体系、辖区是否相交 |
+| `isolated_overlap_ids` | `RevisionFilterResult` | 跨体系或跨辖区隔离（非硬冲突）、仍可召回的条文 ID |
 
 ## 2. 时区与半开区间约定
 
